@@ -1,14 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import { execSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   computeLandingPatch,
   computePatch,
   computeVersion,
   firstParentCount,
   isCommitOnMainChain,
+  isShallow,
   isValidVersion,
   parseMajorMinor,
   parseVersionFile,
@@ -248,6 +250,120 @@ describe("first-parent counts in a scratch repo", () => {
       expect(computeVersion("0.1", 1, countAfterMerge, 1)).toBe("0.1.3");
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("python version.py parity", () => {
+  const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
+
+  function pythonVersion(cwd: string): string {
+    return execSync("python3 -c 'import version; print(version.app_version())'", {
+      encoding: "utf8",
+      cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+  }
+
+  function copyPythonModule(dir: string): void {
+    copyFileSync(join(repoRoot, "version.py"), join(dir, "version.py"));
+  }
+
+  it("agrees with the Bun script on a detached main tip", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hillclimb-version-"));
+    try {
+      setupVersionedRepo(dir);
+      copyPythonModule(dir);
+      git(dir, "checkout --detach HEAD");
+      const py = pythonVersion(dir);
+      expect(py).toBe("0.1.2");
+      expect(py).toBe(resolveVersion({ cwd: dir, mainRef: "master" }));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("agrees with the Bun script on a detached PR merge ref", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hillclimb-version-"));
+    try {
+      setupVersionedRepo(dir);
+      copyPythonModule(dir);
+      git(dir, "checkout -b feature");
+      commit(dir, "b.txt", "feature");
+      const featureTip = git(dir, "rev-parse HEAD");
+      git(dir, "checkout --detach master");
+      git(dir, `merge --no-ff ${featureTip} -m merge`);
+      const py = pythonVersion(dir);
+      expect(py).toBe("0.1.3");
+      expect(py).toBe(resolveVersion({ cwd: dir, mainRef: "master" }));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("agrees with the Bun script on a detached side-branch commit", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hillclimb-version-"));
+    try {
+      setupVersionedRepo(dir);
+      copyPythonModule(dir);
+      git(dir, "checkout -b feature");
+      commit(dir, "b.txt", "feature1");
+      commit(dir, "c.txt", "feature2");
+      const featureTip = git(dir, "rev-parse HEAD");
+      git(dir, `checkout --detach ${featureTip}`);
+      const py = pythonVersion(dir);
+      expect(py).toBe("0.1.3");
+      expect(py).toBe(resolveVersion({ cwd: dir, mainRef: "master" }));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("falls back to MAJOR.MINOR.0+unknown with no default-branch ref", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hillclimb-version-"));
+    try {
+      setupVersionedRepo(dir);
+      copyPythonModule(dir);
+      // The scratch repo has no origin/* refs; deleting the local
+      // master branch too removes every default-branch candidate.
+      git(dir, "checkout --detach HEAD");
+      git(dir, "branch -D master");
+      expect(pythonVersion(dir)).toBe("0.1.0+unknown");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("falls back to MAJOR.MINOR.0+unknown with no .git at all", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hillclimb-version-"));
+    try {
+      copyPythonModule(dir);
+      writeFileSync(join(dir, "VERSION"), "MAJOR_MINOR=0.1\nBASELINE_COMMIT=abc\nSTARTING_PATCH=1\n");
+      expect(pythonVersion(dir)).toBe("0.1.0+unknown");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("detects a shallow clone; the app falls back and --check stays strict", () => {
+    const src = mkdtempSync(join(tmpdir(), "hillclimb-version-src-"));
+    const dst = mkdtempSync(join(tmpdir(), "hillclimb-version-shallow-"));
+    try {
+      setupVersionedRepo(src);
+      execSync(`git clone -q --depth 1 file://${src} ${dst}`, { stdio: ["ignore", "pipe", "pipe"] });
+      copyPythonModule(dst);
+      expect(isShallow(dst)).toBe(true);
+      expect(pythonVersion(dst)).toBe("0.1.0+unknown");
+      expect(() =>
+        execSync("bun " + join(repoRoot, "scripts", "version.ts") + " --check", {
+          cwd: dst,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+        }),
+      ).toThrow();
+    } finally {
+      rmSync(src, { recursive: true, force: true });
+      rmSync(dst, { recursive: true, force: true });
     }
   });
 });

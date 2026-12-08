@@ -43,41 +43,62 @@ def _read_baseline():
     )
 
 
-def _on_master_chain():
-    commit = _git(["rev-parse", "HEAD"])
-    main_ref = None
+def _resolve_main_ref():
     for ref in ("origin/master", "master"):
         try:
             _git(["rev-parse", "--verify", ref])
-            main_ref = ref
-            break
-        except subprocess.CalledProcessError:
+            return ref
+        except Exception:
             continue
-    if main_ref is None:
-        return False
+    return None
+
+
+def _is_shallow():
+    try:
+        return _git(["rev-parse", "--is-shallow-repository"]) == "true"
+    except Exception:
+        return True
+
+
+def _on_master_chain(main_ref):
+    commit = _git(["rev-parse", "HEAD"])
     chain = _git(["rev-list", "--first-parent", main_ref])
     return commit in chain.splitlines()
 
 
 def app_version():
-    """Calculated version of the current checkout, e.g. "0.1.11"."""
-    major_minor, baseline, starting_patch = _read_baseline()
-    count_b = _first_parent_count(baseline)
-    if _on_master_chain():
-        count_c = _first_parent_count("HEAD")
-    else:
-        base = _git(["merge-base", "HEAD", "origin/master"])
-        count_c = _first_parent_count(base) + 1
+    """Calculated version of the current checkout, e.g. "0.1.11".
+
+    Never raises: the app must not crash over a missing git history
+    (no origin/master ref, no .git at all, a shallow clone, ...).
+    When the version cannot be calculated from git, fall back to
+    "MAJOR.MINOR.0+unknown" so the display still shows the checked-in
+    line. The Bun --check stays strict and fails loudly instead.
+    """
+    try:
+        major_minor, baseline, starting_patch = _read_baseline()
+    except Exception:
+        return "unknown"
+    fallback = f"{major_minor}.0+unknown"
+    try:
+        if _is_shallow():
+            return fallback
+        main_ref = _resolve_main_ref()
+        if main_ref is None:
+            return fallback
+        count_b = _first_parent_count(baseline)
+        if _on_master_chain(main_ref):
+            count_c = _first_parent_count("HEAD")
+        else:
+            base = _git(["merge-base", "HEAD", main_ref])
+            count_c = _first_parent_count(base) + 1
+    except Exception:
+        return fallback
     patch = starting_patch + count_c - count_b
     return f"{major_minor}.{patch}"
 
 
-try:
-    APP_VERSION = app_version()
-except Exception:
-    # Streamlit Cloud and other hosts may run without git; never crash
-    # the app over a missing git checkout.
-    APP_VERSION = "unknown"
+APP_VERSION = app_version()
 
 
 if __name__ == "__main__":

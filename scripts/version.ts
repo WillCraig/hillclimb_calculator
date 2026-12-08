@@ -284,6 +284,14 @@ export function checkIntentionalBump(input: {
   return { changed: true, declared: hasLabel || bodyDeclares };
 }
 
+export function isShallow(cwd?: string): boolean {
+  try {
+    return git("rev-parse --is-shallow-repository", cwd) === "true";
+  } catch {
+    return true;
+  }
+}
+
 function main(): void {
   const args = process.argv.slice(2);
   const cmd = args.find((a) => !a.startsWith("-"));
@@ -293,6 +301,18 @@ function main(): void {
     return;
   }
   if (hasCheck) {
+    // Strict unlike the app: bad or shallow history fails loudly here.
+    if (isShallow()) {
+      console.error("Shallow clone: full history required (fetch-depth: 0)");
+      process.exit(1);
+    }
+    const mainRef = resolveMainRef();
+    try {
+      git(`rev-parse --verify ${mainRef}`);
+    } catch {
+      console.error(`Default-branch ref not found (looked for origin/master, then master)`);
+      process.exit(1);
+    }
     const version = resolveVersion();
     if (!isValidVersion(version)) {
       console.error(`Computed version "${version}" is not MAJOR.MINOR.PATCH`);
