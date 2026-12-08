@@ -20,6 +20,7 @@ import sys
 from physics import simulate, power_for_time, route_stats
 from parsegpx import load_route
 from formatters import watts_output, print_time_output, parse_time
+from version import app_version
 
 
 # ── Config ────────────────────────────────────────────────────────────────────
@@ -79,6 +80,9 @@ def cmd_time(args):
 def main():
     parser = argparse.ArgumentParser(
         description="Estimate cycling performance from a GPX route."
+    )
+    parser.add_argument(
+        "--version", action="version", version=f"hillclimb-calculator {app_version()}"
     )
     parser.add_argument(
         "--config",

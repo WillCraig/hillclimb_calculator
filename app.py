@@ -11,6 +11,7 @@ import streamlit as st
 from formatters import fmt_time
 from parsegpx import load_route, parse_gpx, smooth_elevation, haversine
 from physics import simulate, power_for_time, route_stats, gear_table
+from version import APP_VERSION
 
 st.set_page_config(page_title="Hillclimb Calculator", page_icon="🚴", layout="wide")
 
@@ -23,6 +24,7 @@ SOURCE_FILES = {
     "parsegpx.py": os.path.join(os.path.dirname(__file__), "parsegpx.py"),
     "formatters.py": os.path.join(os.path.dirname(__file__), "formatters.py"),
     "main.py": os.path.join(os.path.dirname(__file__), "main.py"),
+    "version.py": os.path.join(os.path.dirname(__file__), "version.py"),
 }
 
 
@@ -120,6 +122,7 @@ def show_results(
 # ── Sidebar ───────────────────────────────────────────────────────────────────
 
 with st.sidebar:
+    st.caption(f"Version {APP_VERSION}")
     st.header("Rider & Bike")
     rider_mass = st.number_input("Rider mass (kg)", 40, 200, 95)
     bike_mass = st.number_input("Bike mass (kg)", 3, 30, 10)
