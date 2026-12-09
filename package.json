@@ -1,0 +1,10 @@
+{
+  "name": "hillclimb-calculator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "version": "bun scripts/version.ts",
+    "version:check": "bun scripts/version.ts --check",
+    "test:bun": "bun test"
+  }
+}

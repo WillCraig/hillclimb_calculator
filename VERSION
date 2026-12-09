@@ -1,0 +1,7 @@
+# Versioning baseline for this repo (see AGENTS.md "Versioning (hard rule)").
+# MAJOR.MINOR and the baseline commit where this line started.
+# PATCH is calculated from git at build/run time by scripts/version.ts
+# (Bun) and version.py — never hand-edit a PATCH number here.
+MAJOR_MINOR=0.1
+BASELINE_COMMIT=032909758ead8fe18266413e2e9526ab475bb9cd
+STARTING_PATCH=1
